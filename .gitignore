@@ -2,9 +2,13 @@
 # Dependencies
 node_modules/
 
-# Logs and temp files
+# Build outputs
+dist/
+build/
+target/
+
+# Logs
 *.log
-*.tmp
 
 # Environment
 .env
@@ -15,7 +19,25 @@ node_modules/
 .vscode/
 .idea/
 
-# Build outputs
-dist/
-build/
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.venv/
+pip-log.txt
+pip-delete-this-directory.txt
+.tox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.log
+.git/refs/original/
+install_manifest.txt
 ```

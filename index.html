@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'">
+  <title>Offline POS System</title>
+  <link rel="stylesheet" href="renderer/css/styles.css">
+</head>
+<body>
+  <!-- Login/Signup Container -->
+  <div id="authContainer" class="auth-container">
+    <div class="auth-box">
+      <h1>POS System</h1>
+      <p class="subtitle">Offline Point of Sale</p>
+      
+      <div id="loginForm" class="auth-form">
+        <h2>Login</h2>
+        <input type="text" id="loginUsername" placeholder="Username" required>
+        <input type="password" id="loginPassword" placeholder="Password" required>
+        <button id="loginBtn" class="btn-primary">Login</button>
+        <p class="auth-switch">Don't have an account? <a href="#" id="showSignup">Sign Up</a></p>
+      </div>
+
+      <div id="signupForm" class="auth-form hidden">
+        <h2>Create Account</h2>
+        <input type="text" id="signupFullName" placeholder="Full Name" required>
+        <input type="text" id="signupUsername" placeholder="Username" required>
+        <input type="email" id="signupEmail" placeholder="Email" required>
+        <input type="password" id="signupPassword" placeholder="Password (min 6 chars)" required>
+        <select id="signupRole">
+          <option value="cashier">Cashier</option>
+          <option value="admin">Admin</option>
+        </select>
+        <button id="signupBtn" class="btn-primary">Sign Up</button>
+        <p class="auth-switch">Already have an account? <a href="#" id="showLogin">Login</a></p>
+      </div>
+
+      <div id="authMessage" class="message"></div>
+    </div>
+  </div>
+
+  <!-- Main Application -->
+  <div id="appContainer" class="app-container hidden">
+    <!-- Sidebar Navigation -->
+    <nav class="sidebar">
+      <div class="logo">
+        <h2>POS System</h2>
+      </div>
+      
+      <ul class="nav-menu">
+        <li><a href="#" data-view="pos" class="nav-link active">📦 POS Terminal</a></li>
+        <li><a href="#" data-view="products" class="nav-link">📋 Products</a></li>
+        <li><a href="#" data-view="customers" class="nav-link">👥 Customers</a></li>
+        <li><a href="#" data-view="sales" class="nav-link">💰 Sales History</a></li>
+        <li><a href="#" data-view="returns" class="nav-link">↩️ Returns</a></li>
+        <li><a href="#" data-view="reports" class="nav-link">📊 Reports</a></li>
+        <li class="admin-only"><a href="#" data-view="inventory" class="nav-link">📦 Inventory</a></li>
+        <li class="admin-only"><a href="#" data-view="audit" class="nav-link">🔍 Audit Log</a></li>
+        <li class="admin-only"><a href="#" data-view="users" class="nav-link">👤 Users</a></li>
+      </ul>
+
+      <div class="user-info">
+        <div id="currentUserDisplay"></div>
+        <button id="logoutBtn" class="btn-secondary">Logout</button>
+      </div>
+    </nav>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+      <!-- Header -->
+      <header class="header">
+        <h1 id="pageTitle">POS Terminal</h1>
+        <div class="header-actions">
+          <div id="lowStockAlert" class="alert-badge hidden">⚠️ Low Stock</div>
+          <div id="heldSalesCount" class="alert-badge hidden">📝 Held Sales</div>
+          <span id="currentDateTime"></span>
+        </div>
+      </header>
+
+      <!-- Views -->
+      
+      <!-- POS Terminal View -->
+      <div id="posView" class="view active">
+        <div class="pos-layout">
+          <!-- Product Selection -->
+          <div class="product-section">
+            <div class="search-bar">
+              <input type="text" id="posSearch" placeholder="Search products or scan barcode...">
+              <select id="posCategoryFilter">
+                <option value="">All Categories</option>
+              </select>
+            </div>
+            <div id="productGrid" class="product-grid"></div>
+          </div>
+
+          <!-- Cart -->
+          <div class="cart-section">
+            <div class="cart-header">
+              <h3>Current Sale</h3>
+              <div class="cart-actions">
+                <button id="holdSaleBtn" class="btn-warning">Hold</button>
+                <button id="clearCartBtn" class="btn-danger">Clear</button>
+              </div>
+            </div>
+            
+            <select id="customerSelect">
+              <option value="">Walk-in Customer</option>
+            </select>
+
+            <div id="cartItems" class="cart-items"></div>
+
+            <div class="cart-summary">
+              <div class="summary-row">
+                <span>Subtotal:</span>
+                <span id="cartSubtotal">$0.00</span>
+              </div>
+              <div class="summary-row">
+                <span>Tax:</span>
+                <span id="cartTax">$0.00</span>
+              </div>
+              <div class="summary-row">
+                <span>Discount:</span>
+                <span id="cartDiscount">$0.00</span>
+              </div>
+              <div class="summary-row total">
+                <span>Total:</span>
+                <span id="cartTotal">$0.00</span>
+              </div>
+            </div>
+
+            <div class="checkout-section">
+              <input type="number" id="amountPaid" placeholder="Amount Paid" step="0.01">
+              <div class="payment-methods">
+                <button class="payment-btn active" data-method="cash">💵 Cash</button>
+                <button class="payment-btn" data-method="card">💳 Card</button>
+                <button class="payment-btn" data-method="other">Other</button>
+              </div>
+              <button id="checkoutBtn" class="btn-success btn-large">Complete Sale</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Products View -->
+      <div id="productsView" class="view hidden">
+        <div class="view-header">
+          <button id="addProductBtn" class="btn-primary">+ Add Product</button>
+          <input type="text" id="productSearch" placeholder="Search products...">
+        </div>
+        <div id="productsTable" class="data-table"></div>
+      </div>
+
+      <!-- Customers View -->
+      <div id="customersView" class="view hidden">
+        <div class="view-header">
+          <button id="addCustomerBtn" class="btn-primary">+ Add Customer</button>
+          <input type="text" id="customerSearch" placeholder="Search customers...">
+        </div>
+        <div id="customersTable" class="data-table"></div>
+      </div>
+
+      <!-- Sales History View -->
+      <div id="salesView" class="view hidden">
+        <div class="view-header">
+          <input type="date" id="salesDateFrom">
+          <input type="date" id="salesDateTo">
+          <button id="filterSalesBtn" class="btn-primary">Filter</button>
+          <button id="exportSalesBtn" class="btn-secondary">Export</button>
+        </div>
+        <div id="salesTable" class="data-table"></div>
+      </div>
+
+      <!-- Returns View -->
+      <div id="returnsView" class="view hidden">
+        <div class="view-header">
+          <button id="processReturnBtn" class="btn-primary">Process Return</button>
+        </div>
+        <div id="returnsTable" class="data-table"></div>
+      </div>
+
+      <!-- Reports View -->
+      <div id="reportsView" class="view hidden">
+        <div class="reports-dashboard">
+          <div class="report-cards">
+            <div class="report-card">
+              <h3>Today's Sales</h3>
+              <p id="todaySales">$0.00</p>
+            </div>
+            <div class="report-card">
+              <h3>Transactions</h3>
+              <p id="todayTransactions">0</p>
+            </div>
+            <div class="report-card">
+              <h3>Average Sale</h3>
+              <p id="todayAverage">$0.00</p>
+            </div>
+            <div class="report-card">
+              <h3>This Month</h3>
+              <p id="monthSales">$0.00</p>
+            </div>
+          </div>
+          
+          <div class="report-charts">
+            <canvas id="salesChart"></canvas>
+            <canvas id="categoryChart"></canvas>
+          </div>
+
+          <div class="report-filters">
+            <h3>Generate Report</h3>
+            <select id="reportType">
+              <option value="daily">Daily Sales</option>
+              <option value="monthly">Monthly Sales</option>
+              <option value="product">Product Performance</option>
+              <option value="cashier">Cashier Performance</option>
+              <option value="profit">Profit Report</option>
+            </select>
+            <input type="date" id="reportStartDate">
+            <input type="date" id="reportEndDate">
+            <button id="generateReportBtn" class="btn-primary">Generate</button>
+            <button id="exportReportBtn" class="btn-secondary">Export</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Inventory View (Admin) -->
+      <div id="inventoryView" class="view hidden">
+        <div class="view-header">
+          <h3>Inventory Management</h3>
+          <button id="restockBtn" class="btn-primary">Restock Items</button>
+        </div>
+        <div id="lowStockList" class="alert-list"></div>
+        <div id="inventoryTable" class="data-table"></div>
+      </div>
+
+      <!-- Audit Log View (Admin) -->
+      <div id="auditView" class="view hidden">
+        <div class="view-header">
+          <h3>Audit Log</h3>
+          <button id="exportAuditBtn" class="btn-secondary">Export CSV</button>
+        </div>
+        <div id="auditTable" class="data-table"></div>
+      </div>
+
+      <!-- Users View (Admin) -->
+      <div id="usersView" class="view hidden">
+        <div class="view-header">
+          <h3>User Management</h3>
+        </div>
+        <div id="usersTable" class="data-table"></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modals -->
+  <div id="modalOverlay" class="modal-overlay hidden">
+    <div id="modalContent" class="modal-content">
+      <button id="closeModal" class="modal-close">&times;</button>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <script src="renderer/js/app.js"></script>
+</body>
+</html>
