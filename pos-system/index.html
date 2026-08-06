@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>POS System - Desktop Point of Sale</title>
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+    <!-- Login/Signup Section -->
+    <div id="auth-section" class="auth-container">
+        <div class="auth-box">
+            <h1>🏪 POS System</h1>
+            <div class="auth-tabs">
+                <button class="tab-btn active" onclick="showLogin()">Login</button>
+                <button class="tab-btn" onclick="showSignup()">Sign Up</button>
+            </div>
+            
+            <form id="login-form" class="auth-form">
+                <input type="text" id="login-username" placeholder="Username" required>
+                <input type="password" id="login-password" placeholder="Password" required>
+                <button type="submit" class="btn-primary">Login</button>
+            </form>
+            
+            <form id="signup-form" class="auth-form hidden">
+                <input type="text" id="signup-username" placeholder="Username" required>
+                <input type="password" id="signup-password" placeholder="Password" required>
+                <select id="signup-role">
+                    <option value="cashier">Cashier</option>
+                    <option value="admin">Admin</option>
+                </select>
+                <button type="submit" class="btn-primary">Sign Up</button>
+            </form>
+            
+            <p id="auth-message" class="message"></p>
+        </div>
+    </div>
+
+    <!-- Main Application -->
+    <div id="app-section" class="app-container hidden">
+        <!-- Navigation -->
+        <nav class="navbar">
+            <div class="nav-brand">🏪 POS System</div>
+            <div class="nav-links">
+                <button class="nav-btn active" onclick="showPage('pos')">📦 POS</button>
+                <button class="nav-btn" onclick="showPage('inventory')">📋 Inventory</button>
+                <button class="nav-btn" onclick="showPage('sales')">💰 Sales</button>
+                <button class="nav-btn" onclick="showPage('returns')">↩️ Returns</button>
+                <button class="nav-btn" onclick="showPage('customers')">👥 Customers</button>
+                <button class="nav-btn" onclick="showPage('reports')">📊 Reports</button>
+                <button class="nav-btn" onclick="showPage('held-sales')">⏸️ Held Sales</button>
+                <button class="nav-btn admin-only" onclick="showPage('audit')">🔍 Audit Log</button>
+            </div>
+            <div class="nav-user">
+                <span id="user-info"></span>
+                <button class="btn-logout" onclick="logout()">Logout</button>
+            </div>
+        </nav>
+
+        <!-- POS Page -->
+        <div id="pos-page" class="page active">
+            <div class="pos-container">
+                <div class="product-section">
+                    <div class="search-bar">
+                        <input type="text" id="product-search" placeholder="Search products or scan barcode..." oninput="searchProducts()">
+                        <button class="btn-secondary" onclick="openProductModal()">+ Add Product</button>
+                    </div>
+                    <div id="products-grid" class="products-grid"></div>
+                </div>
+                
+                <div class="cart-section">
+                    <h2>Current Sale</h2>
+                    <div id="cart-items" class="cart-items"></div>
+                    <div class="cart-summary">
+                        <div class="summary-row">
+                            <span>Subtotal:</span>
+                            <span id="subtotal">$0.00</span>
+                        </div>
+                        <div class="summary-row">
+                            <span>Tax (10%):</span>
+                            <span id="tax">$0.00</span>
+                        </div>
+                        <div class="summary-row total">
+                            <span>Total:</span>
+                            <span id="total">$0.00</span>
+                        </div>
+                    </div>
+                    <div class="cart-actions">
+                        <button class="btn-secondary" onclick="holdSale()">⏸️ Hold Sale</button>
+                        <button class="btn-danger" onclick="clearCart()">🗑️ Clear</button>
+                        <button class="btn-primary" onclick="checkout()">✅ Checkout</button>
+                    </div>
+                    <div class="customer-select">
+                        <label>Customer:</label>
+                        <select id="customer-select" onchange="selectCustomer()">
+                            <option value="">Walk-in Customer</option>
+                        </select>
+                        <button class="btn-small" onclick="openCustomerModal()">+ New</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Inventory Page -->
+        <div id="inventory-page" class="page hidden">
+            <div class="page-header">
+                <h2>📋 Inventory Management</h2>
+                <button class="btn-primary" onclick="openProductModal()">+ Add Product</button>
+            </div>
+            <div class="low-stock-alert" id="low-stock-alert"></div>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Barcode</th>
+                        <th>Name</th>
+                        <th>Category</th>
+                        <th>Price</th>
+                        <th>Cost</th>
+                        <th>Stock</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="inventory-table"></tbody>
+            </table>
+        </div>
+
+        <!-- Sales Page -->
+        <div id="sales-page" class="page hidden">
+            <div class="page-header">
+                <h2>💰 Sales History</h2>
+                <button class="btn-secondary" onclick="exportSalesReport()">📥 Export Report</button>
+            </div>
+            <div class="filters">
+                <input type="date" id="sales-date-from" onchange="filterSales()">
+                <input type="date" id="sales-date-to" onchange="filterSales()">
+            </div>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Sale ID</th>
+                        <th>Date</th>
+                        <th>Customer</th>
+                        <th>Items</th>
+                        <th>Total</th>
+                        <th>Cashier</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="sales-table"></tbody>
+            </table>
+        </div>
+
+        <!-- Returns Page -->
+        <div id="returns-page" class="page hidden">
+            <div class="page-header">
+                <h2>↩️ Process Return</h2>
+            </div>
+            <div class="return-form">
+                <input type="text" id="return-sale-id" placeholder="Enter Sale ID to return items">
+                <button class="btn-secondary" onclick="loadSaleForReturn()">Load Sale</button>
+            </div>
+            <div id="return-items"></div>
+            <button class="btn-primary" onclick="processReturn()">Process Return</button>
+            <h3>Return History</h3>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Return ID</th>
+                        <th>Date</th>
+                        <th>Sale ID</th>
+                        <th>Amount</th>
+                        <th>Reason</th>
+                    </tr>
+                </thead>
+                <tbody id="returns-table"></tbody>
+            </table>
+        </div>
+
+        <!-- Customers Page -->
+        <div id="customers-page" class="page hidden">
+            <div class="page-header">
+                <h2>👥 Customer Management</h2>
+                <button class="btn-primary" onclick="openCustomerModal()">+ Add Customer</button>
+            </div>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Phone</th>
+                        <th>Total Purchases</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="customers-table"></tbody>
+            </table>
+        </div>
+
+        <!-- Reports Page -->
+        <div id="reports-page" class="page hidden">
+            <div class="page-header">
+                <h2>📊 Reports & Analytics</h2>
+            </div>
+            <div class="reports-dashboard">
+                <div class="report-card">
+                    <h3>Today's Sales</h3>
+                    <p id="today-sales">$0.00</p>
+                </div>
+                <div class="report-card">
+                    <h3>Today's Transactions</h3>
+                    <p id="today-transactions">0</p>
+                </div>
+                <div class="report-card">
+                    <h3>This Week's Sales</h3>
+                    <p id="week-sales">$0.00</p>
+                </div>
+                <div class="report-card">
+                    <h3>This Month's Sales</h3>
+                    <p id="month-sales">$0.00</p>
+                </div>
+                <div class="report-card">
+                    <h3>Low Stock Items</h3>
+                    <p id="low-stock-count">0</p>
+                </div>
+                <div class="report-card">
+                    <h3>Total Products</h3>
+                    <p id="total-products">0</p>
+                </div>
+            </div>
+            <div class="chart-container">
+                <canvas id="sales-chart"></canvas>
+            </div>
+        </div>
+
+        <!-- Held Sales Page -->
+        <div id="held-sales-page" class="page hidden">
+            <div class="page-header">
+                <h2>⏸️ Held Sales</h2>
+            </div>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Held At</th>
+                        <th>Items</th>
+                        <th>Total</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="held-sales-table"></tbody>
+            </table>
+        </div>
+
+        <!-- Audit Log Page -->
+        <div id="audit-page" class="page hidden">
+            <div class="page-header">
+                <h2>🔍 Audit Log</h2>
+                <button class="btn-secondary" onclick="exportAuditLog()">📥 Export Log</button>
+            </div>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Timestamp</th>
+                        <th>Action</th>
+                        <th>User ID</th>
+                        <th>Details</th>
+                    </tr>
+                </thead>
+                <tbody id="audit-table"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Product Modal -->
+    <div id="product-modal" class="modal hidden">
+        <div class="modal-content">
+            <h2 id="product-modal-title">Add Product</h2>
+            <form id="product-form">
+                <input type="hidden" id="product-id">
+                <input type="text" id="product-name" placeholder="Product Name" required>
+                <input type="text" id="product-barcode" placeholder="Barcode/SKU">
+                <input type="text" id="product-category" placeholder="Category">
+                <input type="number" id="product-price" placeholder="Price" step="0.01" required>
+                <input type="number" id="product-cost" placeholder="Cost" step="0.01">
+                <input type="number" id="product-stock" placeholder="Stock Quantity" required>
+                <input type="number" id="product-min-stock" placeholder="Min Stock Alert Level" value="10">
+                <div class="modal-actions">
+                    <button type="button" class="btn-secondary" onclick="closeProductModal()">Cancel</button>
+                    <button type="submit" class="btn-primary">Save Product</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Customer Modal -->
+    <div id="customer-modal" class="modal hidden">
+        <div class="modal-content">
+            <h2 id="customer-modal-title">Add Customer</h2>
+            <form id="customer-form">
+                <input type="hidden" id="customer-id">
+                <input type="text" id="customer-name" placeholder="Full Name" required>
+                <input type="email" id="customer-email" placeholder="Email">
+                <input type="tel" id="customer-phone" placeholder="Phone Number">
+                <textarea id="customer-address" placeholder="Address"></textarea>
+                <div class="modal-actions">
+                    <button type="button" class="btn-secondary" onclick="closeCustomerModal()">Cancel</button>
+                    <button type="submit" class="btn-primary">Save Customer</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Receipt Modal -->
+    <div id="receipt-modal" class="modal hidden">
+        <div class="modal-content receipt-content">
+            <div id="receipt-print-area">
+                <h2>🏪 POS System</h2>
+                <p id="receipt-store-info">Store Address | Phone: 123-456-7890</p>
+                <hr>
+                <p><strong>Receipt #:</strong> <span id="receipt-id"></span></p>
+                <p><strong>Date:</strong> <span id="receipt-date"></span></p>
+                <p><strong>Cashier:</strong> <span id="receipt-cashier"></span></p>
+                <hr>
+                <div id="receipt-items"></div>
+                <hr>
+                <div id="receipt-totals"></div>
+                <hr>
+                <p>Thank you for your business!</p>
+            </div>
+            <div class="modal-actions">
+                <button class="btn-secondary" onclick="closeReceiptModal()">Close</button>
+                <button class="btn-primary" onclick="printReceiptFromModal()">🖨️ Print</button>
+                <button class="btn-secondary" onclick="exportReceiptPDF()">📥 Export PDF</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/app.js"></script>
+</body>
+</html>
