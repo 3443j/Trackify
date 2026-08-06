@@ -304,7 +304,8 @@ body {
 }
 
 .customer-select {
-    margin-top: 15px;
+    margin-top: 0;
+    margin-bottom: 10px;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -531,6 +532,71 @@ body {
     padding: 12px;
     border: 1px solid var(--border-color);
     border-radius: 5px;
+}
+
+.return-options {
+    background: white;
+    padding: 20px;
+    border-radius: 8px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    margin-bottom: 20px;
+}
+
+.return-options .form-group {
+    margin-bottom: 15px;
+}
+
+.return-options label {
+    display: block;
+    margin-bottom: 5px;
+    font-weight: bold;
+    color: var(--dark-color);
+}
+
+.return-options select,
+.return-options textarea {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 5px;
+    font-size: 14px;
+}
+
+.refund-display {
+    background: #e8f5e9;
+    padding: 15px;
+    border-radius: 5px;
+    text-align: right;
+    font-size: 18px;
+    margin-top: 15px;
+}
+
+.refund-display strong {
+    color: var(--primary-color);
+}
+
+.return-actions {
+    display: flex;
+    gap: 15px;
+    margin-bottom: 30px;
+}
+
+.status-badge {
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: bold;
+    text-transform: uppercase;
+}
+
+.status-completed {
+    background: #e8f5e9;
+    color: var(--success-color);
+}
+
+.status-void {
+    background: #ffebee;
+    color: var(--danger-color);
 }
 
 /* Responsive */

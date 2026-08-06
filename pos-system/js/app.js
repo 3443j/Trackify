@@ -168,6 +168,33 @@ function renderProducts(filter = '') {
             ${product.barcode ? `<p style="font-size:12px;color:#999;">${product.barcode}</p>` : ''}
         </div>
     `).join('');
+    
+    // Update quick product select dropdown
+    updateQuickProductSelect();
+}
+
+function updateQuickProductSelect() {
+    const select = document.getElementById('quick-product-select');
+    if (select) {
+        select.innerHTML = '<option value="">-- Select Product --</option>' +
+            products.filter(p => p.stock > 0).map(p => 
+                `<option value="${p.id}">${p.name} - $${parseFloat(p.price).toFixed(2)} (Stock: ${p.stock})</option>`
+            ).join('');
+    }
+}
+
+function addQuickItemToCart() {
+    const productId = document.getElementById('quick-product-select').value;
+    const qtyInput = document.getElementById('quick-qty');
+    const quantity = parseInt(qtyInput.value) || 1;
+    
+    if (!productId) {
+        alert('Please select a product!');
+        return;
+    }
+    
+    addToCart(productId, quantity);
+    qtyInput.value = '1'; // Reset to 1
 }
 
 function searchProducts() {
@@ -245,7 +272,7 @@ async function deleteProduct(productId) {
 }
 
 // Cart Functions
-function addToCart(productId) {
+function addToCart(productId, quantity = 1) {
     const product = products.find(p => p.id === productId);
     
     if (!product || product.stock <= 0) {
@@ -254,25 +281,34 @@ function addToCart(productId) {
     }
     
     const existingItem = cart.find(item => item.productId === productId);
+    const currentQty = existingItem ? existingItem.quantity : 0;
+    const requestedQty = currentQty + quantity;
+    
+    if (requestedQty > product.stock) {
+        alert(`Not enough stock! Available: ${product.stock}, In cart: ${currentQty}`);
+        return;
+    }
     
     if (existingItem) {
-        if (existingItem.quantity < product.stock) {
-            existingItem.quantity++;
-        } else {
-            alert('Not enough stock!');
-            return;
-        }
+        existingItem.quantity = requestedQty;
     } else {
         cart.push({
             productId: product.id,
             name: product.name,
             price: product.price,
-            quantity: 1,
+            quantity: quantity,
             maxStock: product.stock
         });
     }
     
     renderCart();
+}
+
+function addMultipleItemsToCart(items) {
+    // Add multiple items to cart (for resuming held sales or customer orders)
+    items.forEach(item => {
+        addToCart(item.productId, item.quantity);
+    });
 }
 
 function renderCart() {
@@ -578,7 +614,22 @@ async function reprintReceipt(saleId) {
 
 async function exportSalesReport() {
     const sales = await window.electronAPI.getSales();
-    const dataStr = JSON.stringify(sales, null, 2);
+    const returns = await window.electronAPI.getReturns();
+    
+    // Combine sales and returns data for comprehensive report
+    const reportData = {
+        generatedAt: new Date().toISOString(),
+        summary: {
+            totalSales: sales.length,
+            totalRevenue: sales.reduce((sum, s) => sum + s.total, 0),
+            totalReturns: returns.filter(r => r.status !== 'void').length,
+            totalRefunded: returns.filter(r => r.status !== 'void').reduce((sum, r) => sum + r.refundAmount, 0)
+        },
+        sales: sales,
+        returns: returns
+    };
+    
+    const dataStr = JSON.stringify(reportData, null, 2);
     const dataBlob = new Blob([dataStr], { type: 'application/json' });
     const url = URL.createObjectURL(dataBlob);
     const a = document.createElement('a');
@@ -592,50 +643,122 @@ async function renderReturns() {
     const returns = await window.electronAPI.getReturns();
     const tbody = document.getElementById('returns-table');
     
-    tbody.innerHTML = returns.map(ret => `
+    tbody.innerHTML = returns.map(ret => {
+        const itemCount = ret.items ? ret.items.reduce((sum, item) => sum + item.quantity, 0) : 0;
+        return `
         <tr>
             <td>${ret.id}</td>
             <td>${new Date(ret.createdAt).toLocaleString()}</td>
             <td>${ret.saleId}</td>
+            <td>${ret.returnType || 'refund'}</td>
+            <td>${itemCount} items</td>
             <td>$${ret.refundAmount.toFixed(2)}</td>
             <td>${ret.reason || 'N/A'}</td>
+            <td><span class="status-badge ${ret.status === 'void' ? 'status-void' : 'status-completed'}">${ret.status || 'completed'}</span></td>
         </tr>
-    `).join('');
+    `}).join('');
+}
+
+function toggleCustomReason() {
+    const select = document.getElementById('return-reason-select');
+    const customInput = document.getElementById('return-reason-custom');
+    customInput.style.display = select.value === 'other' ? 'block' : 'none';
 }
 
 async function loadSaleForReturn() {
-    const saleId = document.getElementById('return-sale-id').value;
+    const saleId = document.getElementById('return-sale-id').value.trim();
+    
+    if (!saleId) {
+        alert('Please enter a Sale ID!');
+        return;
+    }
+    
     const sales = await window.electronAPI.getSales();
     currentSaleForReturn = sales.find(s => s.id === saleId);
     
     if (!currentSaleForReturn) {
-        alert('Sale not found!');
+        alert('Sale not found! Please check the Sale ID.');
         return;
     }
     
-    returnItems = currentSaleForReturn.items.map(item => ({ ...item, returnQty: 0 }));
+    // Check if this sale has already been fully returned
+    const returns = await window.electronAPI.getReturns();
+    const existingReturns = returns.filter(r => r.saleId === saleId && r.status !== 'void');
+    
+    // Calculate already returned quantities per product
+    const returnedQty = {};
+    existingReturns.forEach(ret => {
+        ret.items.forEach(item => {
+            returnedQty[item.productId] = (returnedQty[item.productId] || 0) + item.quantity;
+        });
+    });
+    
+    // Prepare return items with remaining quantities that can be returned
+    returnItems = currentSaleForReturn.items.map(item => {
+        const alreadyReturned = returnedQty[item.productId] || 0;
+        const remainingQty = item.quantity - alreadyReturned;
+        return { 
+            ...item, 
+            returnQty: 0,
+            maxReturnQty: remainingQty,
+            alreadyReturned: alreadyReturned
+        };
+    }).filter(item => item.maxReturnQty > 0);
+    
+    if (returnItems.length === 0) {
+        alert('All items from this sale have already been returned!');
+        return;
+    }
     
     const div = document.getElementById('return-items');
     div.innerHTML = returnItems.map((item, index) => `
         <div class="cart-item">
             <div class="cart-item-info">
                 <strong>${item.name}</strong><br>
-                Purchased: ${item.quantity} | Price: $${item.price.toFixed(2)}
+                <span style="font-size:12px;color:#666;">Product ID: ${item.productId}</span><br>
+                Purchased: ${item.quantity} | Price: $${item.price.toFixed(2)}<br>
+                ${item.alreadyReturned > 0 ? `<span style="color:#f39c12;">Already returned: ${item.alreadyReturned}</span>` : ''}
             </div>
             <div class="cart-item-controls">
-                <input type="number" min="0" max="${item.quantity}" value="0" 
+                <button class="qty-btn" onclick="updateReturnQty(${index}, -1)">-</button>
+                <input type="number" min="0" max="${item.maxReturnQty}" value="0" 
+                       id="return-qty-${index}" 
                        onchange="updateReturnQty(${index}, this.value)" 
-                       style="width:60px;padding:5px;">
+                       style="width:60px;padding:5px;text-align:center;">
+                <button class="qty-btn" onclick="updateReturnQty(${index}, 1)">+</button>
+                <span style="margin-left:10px;font-size:12px;color:#999;">Max: ${item.maxReturnQty}</span>
             </div>
         </div>
     `).join('');
+    
+    updateRefundDisplay();
 }
 
 function updateReturnQty(index, value) {
-    returnItems[index].returnQty = parseInt(value) || 0;
+    const inputValue = typeof value === 'object' ? value.target.value : value;
+    let qty = parseInt(inputValue) || 0;
+    
+    const item = returnItems[index];
+    if (qty < 0) qty = 0;
+    if (qty > item.maxReturnQty) qty = item.maxReturnQty;
+    
+    returnItems[index].returnQty = qty;
+    
+    // Update the input field if it exists
+    const inputEl = document.getElementById(`return-qty-${index}`);
+    if (inputEl) {
+        inputEl.value = qty;
+    }
+    
+    updateRefundDisplay();
 }
 
-async function processReturn() {
+function updateRefundDisplay() {
+    const refundAmount = returnItems.reduce((sum, item) => sum + (item.price * item.returnQty), 0);
+    document.getElementById('refund-amount-display').textContent = `$${refundAmount.toFixed(2)}`;
+}
+
+async function processReturn(returnType = 'refund') {
     if (!currentSaleForReturn) {
         alert('Please load a sale first!');
         return;
@@ -644,9 +767,29 @@ async function processReturn() {
     const itemsToReturn = returnItems.filter(item => item.returnQty > 0);
     
     if (itemsToReturn.length === 0) {
-        alert('No items selected for return!');
+        alert('No items selected for return! Please select at least one item.');
         return;
     }
+    
+    // Get return reason
+    const reasonSelect = document.getElementById('return-reason-select');
+    const reasonCustom = document.getElementById('return-reason-custom').value.trim();
+    let reason = reasonSelect.value;
+    
+    if (reason === 'other' && reasonCustom) {
+        reason = reasonCustom;
+    } else if (!reason) {
+        alert('Please select a return reason!');
+        return;
+    }
+    
+    const reasonText = reasonSelect.options[reasonSelect.selectedIndex]?.text || reason;
+    
+    // Get additional notes
+    const notes = document.getElementById('return-notes').value.trim();
+    
+    // Get return type
+    const finalReturnType = returnType || document.getElementById('return-type').value;
     
     const refundAmount = itemsToReturn.reduce((sum, item) => sum + (item.price * item.returnQty), 0);
     
@@ -654,21 +797,53 @@ async function processReturn() {
         saleId: currentSaleForReturn.id,
         items: itemsToReturn.map(item => ({
             productId: item.productId,
+            name: item.name,
             quantity: item.returnQty,
-            price: item.price
+            price: item.price,
+            originalSaleItemId: item.id
         })),
         refundAmount,
-        reason: prompt('Enter return reason:') || 'Customer request'
+        returnType: finalReturnType,
+        reason: reasonText,
+        notes: notes,
+        status: finalReturnType === 'void' ? 'void' : 'completed',
+        customerId: currentSaleForReturn.customerId,
+        originalTotal: currentSaleForReturn.total
     };
+    
+    // Confirm the return
+    const confirmMsg = `Process ${finalReturnType === 'void' ? 'VOID' : 'RETURN'}?\n\n` +
+        `Items: ${itemsToReturn.map(i => `${i.name} x${i.returnQty}`).join(', ')}\n` +
+        `Reason: ${reasonText}\n` +
+        `${finalReturnType === 'void' ? 'This will mark the entire sale as void.' : `Refund Amount: $${refundAmount.toFixed(2)}`}\n\n` +
+        'Inventory will be updated automatically.';
+    
+    if (!confirm(confirmMsg)) {
+        return;
+    }
     
     const result = await window.electronAPI.processReturn(returnData);
     
     if (result.success) {
-        alert(`Return processed! Refund: $${refundAmount.toFixed(2)}`);
+        const actionText = finalReturnType === 'void' ? 'Voided' : 'Returned';
+        alert(`${actionText} processed successfully!\nRefund Amount: $${refundAmount.toFixed(2)}`);
+        
+        // Reset form
         renderReturns();
         currentSaleForReturn = null;
         returnItems = [];
         document.getElementById('return-items').innerHTML = '';
+        document.getElementById('return-sale-id').value = '';
+        document.getElementById('return-reason-select').value = '';
+        document.getElementById('return-reason-custom').value = '';
+        document.getElementById('return-notes').value = '';
+        document.getElementById('refund-amount-display').textContent = '$0.00';
+        
+        // Refresh products to show updated inventory
+        products = await window.electronAPI.getProducts();
+        renderProducts();
+    } else {
+        alert('Error processing return: ' + result.message);
     }
 }
 
