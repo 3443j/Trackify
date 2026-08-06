@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sale Detail - POS System</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    {% include 'navbar.html' %}
+    
+    <div class="container">
+        <h1>Sale Details - {{ sale.invoice_number }}</h1>
+        
+        <div class="sale-info">
+            <p><strong>Date:</strong> {{ sale.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</p>
+            <p><strong>Cashier:</strong> {{ sale.user.username }}</p>
+            <p><strong>Customer:</strong> {{ sale.customer.name if sale.customer else 'Walk-in' }}</p>
+            <p><strong>Payment Method:</strong> {{ sale.payment_method.upper() }}</p>
+            <p><strong>Status:</strong> {{ sale.status.upper() }}</p>
+        </div>
+        
+        <h2>Items</h2>
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Product</th>
+                    <th>Price</th>
+                    <th>Quantity</th>
+                    <th>Subtotal</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in sale.items %}
+                <tr>
+                    <td>{{ item.product.name }}</td>
+                    <td>${{ "%.2f"|format(item.price) }}</td>
+                    <td>{{ item.quantity }}</td>
+                    <td>${{ "%.2f"|format(item.subtotal) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td colspan="3"><strong>Subtotal:</strong></td>
+                    <td>${{ "%.2f"|format(sale.total_amount + sale.discount - sale.tax) }}</td>
+                </tr>
+                <tr>
+                    <td colspan="3"><strong>Discount:</strong></td>
+                    <td>-${{ "%.2f"|format(sale.discount) }}</td>
+                </tr>
+                <tr>
+                    <td colspan="3"><strong>Tax:</strong></td>
+                    <td>${{ "%.2f"|format(sale.tax) }}</td>
+                </tr>
+                <tr>
+                    <td colspan="3"><strong>Total:</strong></td>
+                    <td><strong>${{ "%.2f"|format(sale.total_amount) }}</strong></td>
+                </tr>
+            </tfoot>
+        </table>
+        
+        <div class="actions">
+            <a href="{{ url_for('generate_receipt_pdf', sale_id=sale.id) }}" class="btn btn-success" target="_blank">Print Receipt</a>
+            <a href="{{ url_for('sales_list') }}" class="btn">Back to Sales</a>
+        </div>
+    </div>
+</body>
+</html>
