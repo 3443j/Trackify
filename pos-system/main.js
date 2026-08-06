@@ -206,25 +206,65 @@ ipcMain.handle('get-sales', async () => {
 // Returns
 ipcMain.handle('process-return', async (event, returnData) => {
     const returns = readJSON(RETURNS_FILE);
+    const sales = readJSON(SALES_FILE);
+    
+    // Find the original sale
+    const originalSale = sales.find(s => s.id === returnData.saleId);
+    if (!originalSale) {
+        return { success: false, message: 'Original sale not found' };
+    }
+    
+    // Check for void operation - mark entire sale as void
+    if (returnData.returnType === 'void') {
+        // Mark the sale as void in sales file
+        const saleIndex = sales.findIndex(s => s.id === returnData.saleId);
+        if (saleIndex !== -1) {
+            sales[saleIndex].status = 'void';
+            sales[saleIndex].voidedAt = new Date().toISOString();
+            sales[saleIndex].voidReason = returnData.reason;
+            writeJSON(SALES_FILE, sales);
+        }
+        
+        // Restore ALL items from the original sale to inventory
+        const products = readJSON(PRODUCTS_FILE);
+        originalSale.items.forEach(item => {
+            const product = products.find(p => p.id === item.productId);
+            if (product) {
+                product.stock += item.quantity;
+            }
+        });
+        writeJSON(PRODUCTS_FILE, products);
+    } else {
+        // Regular refund/exchange/store_credit - only restore returned items
+        const products = readJSON(PRODUCTS_FILE);
+        returnData.items.forEach(item => {
+            const product = products.find(p => p.id === item.productId);
+            if (product) {
+                product.stock += item.quantity;
+            }
+        });
+        writeJSON(PRODUCTS_FILE, products);
+    }
+    
+    // Create return record
     const newReturn = {
         ...returnData,
         id: Date.now().toString(),
-        createdAt: new Date().toISOString()
+        createdAt: new Date().toISOString(),
+        processedBy: event.sender.id
     };
+    
     returns.push(newReturn);
     writeJSON(RETURNS_FILE, returns);
     
-    // Update inventory
-    const products = readJSON(PRODUCTS_FILE);
-    returnData.items.forEach(item => {
-        const product = products.find(p => p.id === item.productId);
-        if (product) {
-            product.stock += item.quantity;
-        }
+    logAudit('RETURN_PROCESSED', event.sender.id, { 
+        returnId: newReturn.id, 
+        saleId: returnData.saleId,
+        returnType: returnData.returnType,
+        refundAmount: returnData.refundAmount,
+        reason: returnData.reason
     });
-    writeJSON(PRODUCTS_FILE, products);
     
-    logAudit('RETURN_PROCESSED', event.sender.id, { returnId: newReturn.id });
     return { success: true, return: newReturn };
 });
 
@@ -304,15 +344,72 @@ ipcMain.handle('get-audit-log', async () => {
 ipcMain.handle('export-receipt-pdf', async (event, receiptData) => {
     const result = await dialog.showSaveDialog(mainWindow, {
         title: 'Save Receipt',
-        defaultPath: `receipt_${receiptData.saleId}.pdf`,
-        filters: [{ name: 'PDF', extensions: ['pdf'] }]
+        defaultPath: `receipt_${receiptData.id}.pdf`,
+        filters: [
+            { name: 'PDF', extensions: ['pdf'] },
+            { name: 'Word Document', extensions: ['docx'] }
+        ]
     });
     
     if (!result.canceled && result.filePath) {
-        // In a real implementation, you would generate the PDF here
-        // For now, we'll save as JSON
-        fs.writeFileSync(result.filePath.replace('.pdf', '.json'), JSON.stringify(receiptData, null, 2));
-        return { success: true, path: result.filePath };
+        // Generate HTML content for the receipt
+        const htmlContent = `
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Receipt ${receiptData.id}</title>
+    <style>
+        body { font-family: 'Courier New', monospace; padding: 20px; }
+        .header { text-align: center; margin-bottom: 20px; }
+        .item { display: flex; justify-content: space-between; margin: 5px 0; }
+        .totals { border-top: 1px solid #000; margin-top: 10px; padding-top: 10px; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h2>POS System Receipt</h2>
+        <p>Receipt ID: ${receiptData.id}</p>
+        <p>Date: ${new Date(receiptData.createdAt).toLocaleString()}</p>
+        <p>Cashier: ${receiptData.cashierName}</p>
+    </div>
+    <div class="items">
+        ${receiptData.items.map(item => `
+            <div class="item">
+                <span>${item.name} x${item.quantity}</span>
+                <span>$${(item.price * item.quantity).toFixed(2)}</span>
+            </div>
+        `).join('')}
+    </div>
+    <div class="totals">
+        <div class="item"><span>Subtotal:</span><span>$${receiptData.subtotal.toFixed(2)}</span></div>
+        <div class="item"><span>Tax:</span><span>$${receiptData.tax.toFixed(2)}</span></div>
+        <div class="item" style="font-weight:bold;"><span>Total:</span><span>$${receiptData.total.toFixed(2)}</span></div>
+    </div>
+    <p style="text-align:center;margin-top:20px;">Thank you for your purchase!</p>
+</body>
+</html>`;
+
+        // Check file extension and save accordingly
+        const filePath = result.filePath;
+        const ext = filePath.split('.').pop().toLowerCase();
+        
+        if (ext === 'pdf') {
+            // For PDF, we save as HTML which can be printed to PDF
+            // In production, use a library like pdfkit or electron-pdf
+            fs.writeFileSync(filePath.replace('.pdf', '.html'), htmlContent);
+            // Also save JSON data for reference
+            fs.writeFileSync(filePath.replace('.pdf', '.json'), JSON.stringify(receiptData, null, 2));
+        } else if (ext === 'docx') {
+            // For Word, save as HTML (Word can open HTML files)
+            // In production, use a library like docx.js
+            fs.writeFileSync(filePath.replace('.docx', '.html'), htmlContent);
+            fs.writeFileSync(filePath.replace('.docx', '.json'), JSON.stringify(receiptData, null, 2));
+        } else {
+            // Default: save as JSON
+            fs.writeFileSync(filePath + '.json', JSON.stringify(receiptData, null, 2));
+        }
+        
+        return { success: true, path: filePath };
     }
     
     return { success: false, message: 'Export cancelled' };

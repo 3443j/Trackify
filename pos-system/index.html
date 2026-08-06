@@ -70,6 +70,23 @@
                 
                 <div class="cart-section">
                     <h2>Current Sale</h2>
+                    <div class="customer-select" style="margin-top: 0; margin-bottom: 10px;">
+                        <label>Customer:</label>
+                        <select id="customer-select" onchange="selectCustomer()">
+                            <option value="">Walk-in Customer</option>
+                        </select>
+                        <button class="btn-small" onclick="openCustomerModal()">+ New</button>
+                    </div>
+                    <div class="order-input-section" style="margin-bottom: 15px; padding-bottom:15px; border-bottom:1px solid #ddd;">
+                        <label style="display:block; margin-bottom:5px;"><strong>Add Item to Order:</strong></label>
+                        <div style="display:flex; gap:10px; align-items:center;">
+                            <select id="quick-product-select" style="flex:1; padding:8px;">
+                                <option value="">-- Select Product --</option>
+                            </select>
+                            <input type="number" id="quick-qty" min="1" value="1" style="width:70px; padding:8px;" placeholder="Qty">
+                            <button class="btn-small" onclick="addQuickItemToCart()">Add</button>
+                        </div>
+                    </div>
                     <div id="cart-items" class="cart-items"></div>
                     <div class="cart-summary">
                         <div class="summary-row">
@@ -89,13 +106,6 @@
                         <button class="btn-secondary" onclick="holdSale()">⏸️ Hold Sale</button>
                         <button class="btn-danger" onclick="clearCart()">🗑️ Clear</button>
                         <button class="btn-primary" onclick="checkout()">✅ Checkout</button>
-                    </div>
-                    <div class="customer-select">
-                        <label>Customer:</label>
-                        <select id="customer-select" onchange="selectCustomer()">
-                            <option value="">Walk-in Customer</option>
-                        </select>
-                        <button class="btn-small" onclick="openCustomerModal()">+ New</button>
                     </div>
                 </div>
             </div>
@@ -160,7 +170,41 @@
                 <button class="btn-secondary" onclick="loadSaleForReturn()">Load Sale</button>
             </div>
             <div id="return-items"></div>
-            <button class="btn-primary" onclick="processReturn()">Process Return</button>
+            <div class="return-options">
+                <div class="form-group">
+                    <label>Return Type:</label>
+                    <select id="return-type">
+                        <option value="refund">Refund (Money back to customer)</option>
+                        <option value="exchange">Exchange (Replace with different item)</option>
+                        <option value="store_credit">Store Credit (Credit for future purchase)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Return Reason:</label>
+                    <select id="return-reason-select" onchange="toggleCustomReason()">
+                        <option value="">-- Select Reason --</option>
+                        <option value="defective">Defective/Damaged Product</option>
+                        <option value="wrong_item">Wrong Item Received</option>
+                        <option value="not_as_described">Not As Described</option>
+                        <option value="changed_mind">Customer Changed Mind</option>
+                        <option value="size_issue">Size/Color Issue</option>
+                        <option value="expired">Expired Product</option>
+                        <option value="other">Other</option>
+                    </select>
+                    <input type="text" id="return-reason-custom" placeholder="Enter custom reason" style="display:none; margin-top:10px;" />
+                </div>
+                <div class="form-group">
+                    <label>Notes (Optional):</label>
+                    <textarea id="return-notes" placeholder="Add any additional notes..." rows="3"></textarea>
+                </div>
+                <div class="refund-display">
+                    <strong>Refund Amount: </strong><span id="refund-amount-display">$0.00</span>
+                </div>
+            </div>
+            <div class="return-actions">
+                <button class="btn-primary" onclick="processReturn('refund')">💵 Process Refund</button>
+                <button class="btn-secondary" onclick="processReturn('void')">🚫 Void Sale</button>
+            </div>
             <h3>Return History</h3>
             <table class="data-table">
                 <thead>
@@ -168,8 +212,11 @@
                         <th>Return ID</th>
                         <th>Date</th>
                         <th>Sale ID</th>
+                        <th>Type</th>
+                        <th>Items</th>
                         <th>Amount</th>
                         <th>Reason</th>
+                        <th>Status</th>
                     </tr>
                 </thead>
                 <tbody id="returns-table"></tbody>
@@ -217,6 +264,14 @@
                 <div class="report-card">
                     <h3>This Month's Sales</h3>
                     <p id="month-sales">$0.00</p>
+                </div>
+                <div class="report-card">
+                    <h3>Total Returns</h3>
+                    <p id="total-returns">0</p>
+                </div>
+                <div class="report-card">
+                    <h3>Return Amount</h3>
+                    <p id="total-return-amount">$0.00</p>
                 </div>
                 <div class="report-card">
                     <h3>Low Stock Items</h3>
